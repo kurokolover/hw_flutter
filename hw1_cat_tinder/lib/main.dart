@@ -1,5 +1,9 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:async';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
 
 import 'cat_api.dart';
 
@@ -197,7 +201,7 @@ class _HomeState extends State<Home> {
     }
   }
 
-  void open(Breed breed, [Uri? photo]) {
+  void open(Breed breed, [CatPhoto? photo]) {
     Navigator.push(
       context,
       MaterialPageRoute<void>(
@@ -211,6 +215,7 @@ class _HomeState extends State<Home> {
     if (error != null) return Retry(message: error!, retry: load);
     final current = cat;
     if (current == null) return const SizedBox.shrink();
+    final photo = CatPhoto(api: widget.api, url: current.photo);
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 480),
@@ -236,11 +241,11 @@ class _HomeState extends State<Home> {
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(24),
                     child: InkWell(
-                      onTap: () => open(current.breed, current.photo),
+                      onTap: () => open(current.breed, photo),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          CatPhoto(url: current.photo),
+                          photo,
                           Padding(
                             padding: const EdgeInsets.all(18),
                             child: Row(
@@ -401,7 +406,8 @@ class Retry extends StatelessWidget {
 }
 
 class CatPhoto extends StatefulWidget {
-  const CatPhoto({super.key, required this.url});
+  const CatPhoto({super.key, required this.api, required this.url});
+  final CatApi api;
   final Uri url;
   @override
   State<CatPhoto> createState() => _CatPhotoState();
@@ -412,16 +418,18 @@ class _CatPhotoState extends State<CatPhoto> {
   @override
   Widget build(BuildContext context) => AspectRatio(
     aspectRatio: 1.12,
-    child: Image.network(
-      widget.url.toString(),
+    child: Image(
+      image: _CatImage(widget.api, widget.url),
       key: ValueKey(attempt),
       fit: BoxFit.cover,
       semanticLabel: 'Фотография кота',
       frameBuilder: (_, child, frame, sync) => frame != null || sync
           ? child
           : const Center(child: CircularProgressIndicator()),
-      errorBuilder: (_, _, _) => Retry(
-        message: 'Не удалось загрузить фото.',
+      errorBuilder: (_, error, _) => Retry(
+        message: error is LoadFailure
+            ? error.message
+            : 'Не удалось загрузить фото.',
         retry: () {
           setState(() => attempt++);
         },
@@ -430,12 +438,47 @@ class _CatPhotoState extends State<CatPhoto> {
   );
 }
 
+class _CatImage extends ImageProvider<_CatImage> {
+  const _CatImage(this.api, this.url);
+
+  final CatApi api;
+  final Uri url;
+
+  @override
+  Future<_CatImage> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(_CatImage key, ImageDecoderCallback decode) =>
+      MultiFrameImageStreamCompleter(codec: key._decode(decode), scale: 1);
+
+  Future<ui.Codec> _decode(ImageDecoderCallback decode) async {
+    try {
+      final bytes = await api.photo(url);
+      final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      return await decode(buffer);
+    } catch (_) {
+      // Дайте ImageProvider зарегистрировать загрузку перед удалением из кеша.
+      scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(this));
+      rethrow;
+    }
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _CatImage && other.api == api && other.url == url;
+
+  @override
+  int get hashCode => Object.hash(api, url);
+}
+
 class BreedDetails extends StatelessWidget {
   const BreedDetails({super.key, required this.breed, this.photo});
   final Breed breed;
-  final Uri? photo;
+  final CatPhoto? photo;
   @override
   Widget build(BuildContext context) {
+    final photo = this.photo;
     final facts = photo == null
         ? breed.facts.entries.take(4)
         : breed.facts.entries;
@@ -446,10 +489,7 @@ class BreedDetails extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
           children: [
             if (photo != null)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: CatPhoto(url: photo!),
-              ),
+              ClipRRect(borderRadius: BorderRadius.circular(20), child: photo),
             const SizedBox(height: 16),
             Text(
               breed.name,

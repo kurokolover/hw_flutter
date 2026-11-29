@@ -26,11 +26,16 @@ void main() {
   ];
   http.Response response(Object value) =>
       http.Response.bytes(utf8.encode(jsonEncode(value)), 200);
+  MockClient mockApi(MockClientHandler handle) => MockClient((request) async {
+    if (request.url.host == 'example.org') return http.Response('', 404);
+    return handle(request);
+  });
+
   testWidgets('Публичный APK принимает ключ после исправления ошибки ввода', (
     tester,
   ) async {
     final api = CatApi(
-      MockClient((request) async {
+      mockApi((request) async {
         if (request.headers['x-api-key'] != 'test') {
           return http.Response('', 403);
         }
@@ -61,7 +66,7 @@ void main() {
       var calls = 0;
       final pending = Completer<http.Response>();
       final api = CatApi(
-        MockClient((req) async {
+        mockApi((req) async {
           expect(req.headers['x-api-key'], 'test');
           if (req.url.path.endsWith('/breeds')) return response([breed]);
           expect(req.url.queryParameters['has_breeds'], '1');
@@ -123,7 +128,7 @@ void main() {
     final second = Completer<http.Response>();
     var calls = 0;
     final api = CatApi(
-      MockClient((_) => ++calls == 1 ? first.future : second.future),
+      mockApi((_) => ++calls == 1 ? first.future : second.future),
       key: 'test',
     );
     await tester.pumpWidget(CatApp(api: api));
@@ -143,7 +148,7 @@ void main() {
   ) async {
     var calls = 0;
     final api = CatApi(
-      MockClient((_) async {
+      mockApi((_) async {
         if (++calls == 1) throw HandshakeException('certificate verify failed');
         return response(cat);
       }),
@@ -159,6 +164,58 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('cat_card')), findsOneWidget);
     expect(calls, 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Зависшая фотография отменяется и загружается повторно', (
+    tester,
+  ) async {
+    final body = StreamController<List<int>>();
+    var calls = 0;
+    var aborted = false;
+    final api = CatApi(
+      MockClient.streaming((request, _) async {
+        expect(request.headers.containsKey('x-api-key'), isFalse);
+        if (++calls == 1) {
+          final abort = (request as http.AbortableRequest).abortTrigger!;
+          unawaited(abort.then((_) => aborted = true));
+          return http.StreamedResponse(body.stream, 200);
+        }
+        return http.StreamedResponse(
+          Stream.value(MockClient.pngResponse().bodyBytes),
+          200,
+        );
+      }),
+      key: 'test',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CatPhoto(
+            api: api,
+            url: Uri.parse('https://example.org/cat.jpg'),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 11));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(aborted, isTrue);
+    expect(find.text('Фотография долго не загружается.'), findsOneWidget);
+    await body.close();
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const ValueKey('retry_button')));
+      await tester.pump();
+      final image = find.byType(Image);
+      await precacheImage(
+        tester.widget<Image>(image).image,
+        tester.element(image),
+      ).timeout(const Duration(seconds: 5));
+    });
+    await tester.pumpAndSettle();
+    expect(calls, 2);
+    expect(tester.widget<RawImage>(find.byType(RawImage)).image, isNotNull);
     expect(tester.takeException(), isNull);
   });
 

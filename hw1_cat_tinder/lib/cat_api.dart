@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show HandshakeException;
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -80,6 +81,8 @@ class Cat {
 }
 
 class CatApi {
+  static const _requestTimeout = Duration(seconds: 12);
+
   final http.Client client;
   final String key;
   final String base;
@@ -105,7 +108,7 @@ class CatApi {
       }
       final response = await client
           .get(uri, headers: {'x-api-key': key})
-          .timeout(const Duration(seconds: 12));
+          .timeout(_requestTimeout);
       if ([401, 403].contains(response.statusCode)) {
         throw const LoadFailure('TheCatAPI отклонил ключ доступа.');
       }
@@ -144,6 +147,29 @@ class CatApi {
       throw const LoadFailure('У кота нет доступного фото.');
     }
     return Cat(photo, Breed.fromJson(breeds.first as Map<String, dynamic>));
+  }
+
+  Future<Uint8List> photo(Uri url) async {
+    final abort = Completer<void>();
+    final request = http.AbortableRequest(
+      'GET',
+      url,
+      abortTrigger: abort.future,
+    );
+    final response = await client
+        .send(request)
+        .then(http.Response.fromStream)
+        .timeout(
+          _requestTimeout,
+          onTimeout: () {
+            abort.complete();
+            throw const LoadFailure('Фотография долго не загружается.');
+          },
+        );
+    if (response.statusCode != 200) {
+      throw const LoadFailure('Не удалось загрузить фото.');
+    }
+    return response.bodyBytes;
   }
 
   Future<List<Breed>> breeds() async {
