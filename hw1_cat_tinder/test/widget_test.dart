@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show HandshakeException;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,6 +26,31 @@ void main() {
   ];
   http.Response response(Object value) =>
       http.Response.bytes(utf8.encode(jsonEncode(value)), 200);
+  testWidgets('Публичный APK принимает ключ после исправления ошибки ввода', (
+    tester,
+  ) async {
+    final api = CatApi(
+      MockClient((request) async {
+        if (request.headers['x-api-key'] != 'test') {
+          return http.Response('', 403);
+        }
+        return request.url.path.endsWith('/breeds')
+            ? response([breed])
+            : response(cat);
+      }),
+      key: '',
+    );
+    await tester.pumpWidget(CatApp(api: api));
+    await tester.enterText(find.byType(TextField), 'wrong');
+    await tester.tap(find.text('Открыть приложение'));
+    await tester.pumpAndSettle();
+    expect(find.text('TheCatAPI отклонил ключ доступа.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'test');
+    await tester.tap(find.text('Открыть приложение'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('cat_card')), findsOneWidget);
+  });
+
   testWidgets(
     'Навигация, жесты, быстрый ввод и восстановление на узком экране',
     (tester) async {
@@ -110,6 +136,30 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
     expect(calls, 2);
+  });
+
+  testWidgets('Ошибка TLS позволяет повторить загрузку карточки', (
+    tester,
+  ) async {
+    var calls = 0;
+    final api = CatApi(
+      MockClient((_) async {
+        if (++calls == 1) throw HandshakeException('certificate verify failed');
+        return response(cat);
+      }),
+      key: 'test',
+    );
+    await tester.pumpWidget(CatApp(api: api));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Не удалось установить защищённое соединение с сервисом.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('retry_button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('cat_card')), findsOneWidget);
+    expect(calls, 2);
+    expect(tester.takeException(), isNull);
   });
 
   test('Ошибки сервиса преобразуются в сообщения приложения', () async {

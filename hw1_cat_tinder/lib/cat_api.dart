@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show HandshakeException;
 
 import 'package:http/http.dart' as http;
 
@@ -118,6 +119,10 @@ class CatApi {
       return data;
     } on TimeoutException {
       throw const LoadFailure('Сервис долго не отвечает.');
+    } on HandshakeException {
+      throw const LoadFailure(
+        'Не удалось установить защищённое соединение с сервисом.',
+      );
     } on http.ClientException {
       throw const LoadFailure('Нет связи с сервисом. Проверьте интернет.');
     } on FormatException {

@@ -32,15 +32,103 @@ class CatApp extends StatelessWidget {
         indicatorColor: Color(0xffd7e7d6),
       ),
     ),
-    home: Home(api: api),
+    home: api.key.trim().isEmpty ? KeyEntry(api: api) : Home(api: api),
   );
 }
 
 Widget mark(String id, Widget child) =>
     Semantics(identifier: id, key: ValueKey(id), child: child);
 
+class KeyEntry extends StatefulWidget {
+  const KeyEntry({super.key, required this.api});
+  final CatApi api;
+
+  @override
+  State<KeyEntry> createState() => _KeyEntryState();
+}
+
+class _KeyEntryState extends State<KeyEntry> {
+  final controller = TextEditingController();
+  String? error;
+  bool checking = false;
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> connect() async {
+    if (checking) return;
+    final key = controller.text.trim();
+    if (key.isEmpty) {
+      setState(() => error = 'Введите ключ.');
+      return;
+    }
+    setState(() {
+      checking = true;
+      error = null;
+    });
+    final api = CatApi(widget.api.client, base: widget.api.base, key: key);
+    try {
+      final breeds = await api.breeds();
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => Home(api: api, initialBreeds: breeds),
+        ),
+      );
+    } on LoadFailure catch (failure) {
+      if (!mounted) return;
+      setState(() {
+        checking = false;
+        error = failure.message;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Кототиндер')),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          const Text(
+            'Введите свой ключ TheCatAPI. Он хранится в памяти до закрытия приложения.',
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: controller,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            enabled: !checking,
+            onSubmitted: (_) => connect(),
+            decoration: const InputDecoration(
+              labelText: 'Ключ TheCatAPI',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Semantics(liveRegion: true, child: Text(error!)),
+            ),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: checking ? null : connect,
+            child: Text(checking ? 'Проверяем ключ…' : 'Открыть приложение'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 class Home extends StatefulWidget {
-  const Home({super.key, required this.api});
+  const Home({super.key, required this.api, this.initialBreeds});
+  final List<Breed>? initialBreeds;
   final CatApi api;
   @override
   State<Home> createState() => _HomeState();
@@ -56,6 +144,7 @@ class _HomeState extends State<Home> {
   @override
   void initState() {
     super.initState();
+    breeds = widget.initialBreeds;
     load();
   }
 
