@@ -13,7 +13,7 @@ Android-приложение для знакомства с породами к�
 
 ## 3. Невыполненный функционал и известные проблемы
 
-При проверке приложения известных функциональных проблем не осталось.
+Основные сценарии прошли проверку на Android 15. У запросов данных есть таймаут 12 секунд. Для загрузки фотографии отдельный таймаут в приложении не задан.
 
 ## 4. Скриншоты
 
@@ -29,22 +29,26 @@ Android-приложение для знакомства с породами к�
 
 ## 5. APK
 
-[Скачать APK для Android](https://github.com/kurokolover/hw_flutter/releases/download/hw1-v1.0.0/app-release.apk) · [GitHub Release](https://github.com/kurokolover/hw_flutter/releases/tag/hw1-v1.0.0)
+[Скачать APK для Android](https://github.com/kurokolover/hw_flutter/releases/download/hw1-v1.0.0-docs/app-release.apk) · [GitHub Release](https://github.com/kurokolover/hw_flutter/releases/tag/hw1-v1.0.0-docs)
 
 ## 6. Запуск и проверки
 
-Flutter 3.50.1. Открыть папку этого задания, скопировать `config.example.json` в `config.json` и заполнить поле `CAT_API_KEY` бесплатным ключом из [TheCatAPI](https://thecatapi.com/signup). Адрес сервиса задаёт `CAT_API_BASE_URL`.
+Для запуска готового APK установите его на Android, введите свой ключ TheCatAPI и нажмите «Открыть приложение». Ключ хранится в памяти, пока работает процесс приложения. [Получить бесплатный ключ](https://thecatapi.com/signup).
+
+Для сборки используется Flutter 3.50.1. Выполните команды из папки `hw1_cat_tinder` в свежей копии репозитория:
 
 ```sh
+cp config.example.json config.json
 flutter pub get
-flutter run --dart-define-from-file=config.json
 dart format --output=none --set-exit-if-changed .
 flutter analyze
 flutter test
 flutter build apk --release --dart-define-from-file=config.json
 ```
 
-Форматирование и анализ прошли без замечаний, все 3 теста прошли. На Android 15 проверены установка, живые данные, лайк и пропуск, детали кота и породы, отключение сети и восстановление после повтора. Результаты по ревизиям — в [журнале](CHECKS.md).
+В публичной сборке поле `CAT_API_KEY` пустое. Адрес сервиса задаёт `CAT_API_BASE_URL`. Для локальной разработки можно заполнить ключ в игнорируемом Git файле `config.json` и запустить `flutter run --dart-define-from-file=config.json`.
+
+Форматирование и анализ прошли без замечаний. Прошли все 5 тестов, включая повтор после ошибки TLS и исправление неверного ключа. На Android 15 проверены установка публичного APK, ввод ключа, лента и каталог. Проверки жестов, возврата из деталей и восстановления сети перечислены по ревизиям в [журнале](CHECKS.md).
 
 ## 7. Устройство приложения
 
@@ -52,4 +56,4 @@ flutter build apk --release --dart-define-from-file=config.json
 
 ## 8. Траектория и использование ИИ
 
-Траектория с агентом. Подготовил спецификацию до реализации, реализовал Flutter-приложение, написал проверки, проверил интерфейс и подготовил материалы сдачи. [Спецификация и критерии приёмки](SPEC.md) · [Проверки и ревью](CHECKS.md).
+Траектория с агентом. Codex подготовил спецификацию до реализации, реализовал Flutter-приложение, написал проверки, проверил интерфейс и подготовил материалы сдачи. [Спецификация и критерии приёмки](SPEC.md) · [Проверки и ревью](CHECKS.md).
