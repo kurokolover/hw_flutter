@@ -29,7 +29,7 @@ Android-приложение для знакомства с породами к�
 
 ## 5. APK
 
-[Скачать APK для Android](https://github.com/kurokolover/hw_flutter/releases/download/hw1-v1.0.0-docs/app-release.apk) · [GitHub Release](https://github.com/kurokolover/hw_flutter/releases/tag/hw1-v1.0.0-docs)
+[Скачать APK для Android](https://github.com/kurokolover/hw_flutter/releases/download/hw1-submission-r3/app-release.apk) · [GitHub Release](https://github.com/kurokolover/hw_flutter/releases/tag/hw1-submission-r3)
 
 ## 6. Запуск и проверки
 
